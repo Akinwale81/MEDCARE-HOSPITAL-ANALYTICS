@@ -54,6 +54,7 @@ The project uses the Microsoft data stack end to end, from the source database t
 |Power Query            |Connection to SQL Server and data-type enforcement on load                                       |
 |Power BI Desktop       |Data modelling, DAX, report design and navigation                                                |
 |DAX                    |Calculated columns and 15 reusable measures, stored in a dedicated Measures_Table                |
+|Power BI themes and layout tools |Consistent styling, page navigation buttons, slicers, cards, charts and tables         |
 
 ## Exploratory Data Analysis
 
@@ -98,6 +99,7 @@ The project uses the Microsoft data stack end to end, from the source database t
 
 ## Data Modelling and DAX
 
+The model is a simple star schema: one fact table (Hospital_visit) filtered by one dimension (Patient), with a separate table that holds the measures.
 |Relationship                                          |Cardinality                                    |
 |------------------------------------------------------|-----------------------------------------------|
 |Hospital_visit[Patient_ID] to Patient[Patient_ID]     |Many to one                                    |
@@ -132,6 +134,30 @@ The project uses the Microsoft data stack end to end, from the source database t
   |Top patient visit            |Most frequent patient        |Patient_ID with the most visits, with count                  |
   |Visit YoY % ('24 and '25)    |Visit growth                 |(Visits 2025 − Visits 2024) divided by Visits 2024           |
   |Treatment Cost YoY %         |Cost growth                  |(Cost 2025 − Cost 2024) divided by Cost 2024                 |
+
+  The four measures that carry the most logic are shown below.
+AVG Age =
+AVERAGEX(
+    FILTER(Patient, CALCULATE(COUNTROWS(Hospital_visit)) > 0),
+    Patient[Age])
+
+Insurance Rate =
+DIVIDE(
+    CALCULATE([Unique Patients],
+        KEEPFILTERS(Patient[Insurance_Type] IN {"NHIA", "Private Insurance"})),
+    [Unique Patients]) + 0
+
+Visit YoY % ('24 and '25) =
+VAR Visits2024 = CALCULATE([Total Visit], REMOVEFILTERS(Hospital_visit[Visit_Year]), Hospital_visit[Visit_Year] = 2024)
+VAR Visits2025 = CALCULATE([Total Visit], REMOVEFILTERS(Hospital_visit[Visit_Year]), Hospital_visit[Visit_Year] = 2025)
+RETURN DIVIDE(Visits2025 - Visits2024, Visits2024)
+
+Top Diagnosis Visits =
+VAR DiagnosisTable = ADDCOLUMNS(VALUES(Hospital_visit[Diagnosis]), "@Visits", [Total Visit])
+VAR MaxVisits = MAXX(DiagnosisTable, [@Visits])
+VAR TopName = MAXX(FILTER(DiagnosisTable, [@Visits] = MaxVisits), Hospital_visit[Diagnosis])
+RETURN TopName & ": " & FORMAT(MaxVisits, "#,0")
+
 
   ## Dashboard Development
 
@@ -194,7 +220,7 @@ The two growth cards compare 2024 with 2025 and do not change with the Visit_Yea
 
 ## Recommendations
 
-The recommendations below follow from the insights above 
+The recommendations below follow from the insights above.
 - More staff for the fourth-quarter peak: Schedule extra clinicians, beds and supplies for October to December, when monthly visits run about 13% above the rest of the year.
 - Run a malaria programme: Joint General Medicine and Pediatrics protocols, community prevention and testing campaigns, and secure stock of diagnostics and treatment would address the largest single diagnosis (8.4% of visits).
 - Build a follow-up and referral tracking process: With 51.3% of visits ending in follow-up or referral, schedule appointments before the patient leaves, send reminders and record whether each follow-up and referral is completed.
